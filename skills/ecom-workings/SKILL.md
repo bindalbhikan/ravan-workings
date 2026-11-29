@@ -47,7 +47,7 @@ allowed inputs and its full page (sources, rules, timings). `workings.json` list
 
 | Report only (may start at once) | Changes something outside (owner approval first) |
 |---|---|
-| sale, vms, morning, sla, stock, evening, weekly, deadstock, listings, mis, myntratat, fktat, returns, ajioads | mastersheet, ajiotat, ajiospf, myntraspf, invpush, invretry, labels, smscatchup, myntraotp, myntrareports, myntrazerotd, fkprice, fklisting, fkcalc, erpomsreturn, ticketfollowup, grouping, myntrahistory, businessreport, portalreports, portalsale |
+| sale, vms, morning, sla, stock, evening, weekly, deadstock, listings, mis, myntratat, fktat, returns, ajioads | mastersheet, ajiotat, ajiospf, myntraspf, invpush, invretry, labels, myntraotp, myntrareports, myntrazerotd, fkprice, fklisting, fkcalc, erpomsreturn, ticketfollowup, grouping, myntrahistory, businessreport, portalreports, portalsale |
 
 ## Procedure
 

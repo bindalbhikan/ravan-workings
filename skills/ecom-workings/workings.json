@@ -147,14 +147,6 @@
   ]
  },
  {
-  "name": "smscatchup",
-  "workflow": "sms-catchup.yml",
-  "auto": false,
-  "inputs": [
-   "days"
-  ]
- },
- {
   "name": "returns",
   "workflow": "returns.yml",
   "auto": true,
