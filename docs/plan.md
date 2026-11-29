@@ -1,0 +1,159 @@
+# Ultron (Bindal ops agent) — plan and status
+
+Status of 1 Nov 2026. The original plan of 20 Oct 2026 (Claude API Tool Runner, Opus, about
+$50–80 a month) was replaced by what was actually built: the free Cloudflare Workers AI model
+(`@cf/openai/gpt-oss-120b`, `[model]` in `agent.toml`) through the Telegram worker's `/api/ai`, on
+GitHub Actions; no paid model API. 22 Nov 2026: any provider with a key (Anthropic, OpenAI, Google
+AI Studio, NVIDIA, Groq) is auto-selected first, Workers AI stays the free fallback, the memory moved to D1
+and the app gained a control panel (`docs/bots/agent-models.md`, `docs/apps/app-api.md`). Code fixes use Claude Code on the owner's subscription, with Gemini CLI on the free
+Gemini API key as fallback (`ci-fix.yml`). What comes next is in `docs/SCALING.md`. Every working and its run times:
+`docs/CONTEXT.md` (generated from the code).
+
+## 1. What the agent is for
+
+The bots used to only run a command and say "failed". Ultron works like an e-commerce operations
+manager: it reads each run's result, catches wrong data or failures, explains the cause, retries a
+passing failure, answers the owner's questions on Telegram, and asks before anything large or
+irreversible.
+
+## 2. The three parts
+
+| Part | What | Status |
+|---|---|---|
+| 1. Watch | after every bot run: read the log, compare with earlier runs, alert with cause + next step; silent when fine | ✅ `agent-watch` (`src/ultron/agents/watch.py`) |
+| 1. Auto-retry | a failed first attempt on a known passing cause (portal timeout, 5xx, connection reset) is rerun once by itself, Telegram told | ✅ `[watch] retry` / `retry_when` in `agent.toml` (1 Nov 2026) |
+| 2. Chat | plain text to the Telegram bot → the agent reads with its tools and answers | ✅ `agent-chat` |
+| 3. Approvals | Approve / Reject buttons; only an Approve starts the action, from a fixed list | ✅ worker `/api/approval`, `AGENT_ACTIONS` = `agent.toml [actions]` |
+| 3. Dynamic workings | the agent writes a Polars script for a request no working covers, runs it in a locked sandbox on copies of saved data and sends the file to the same chat (Telegram and app); `codechange` makes it permanent as a PR | ✅ `run_adhoc`, `send_file`, `code-change.yml` (25 Nov 2026; `docs/ARCHITECTURE.md` Dynamic workings) |
+| 3. Code-fix PRs | on a failed AJIO / Myntra SPF run Claude Code (fallback: Gemini CLI, 1 Nov 2026) proposes a fix PR, never merged by itself | ✅ `ci-fix.yml` (31 Oct 2026) |
+| 3. What ran / was missed | every scheduled task ticked per day | ✅ Drive work-schedule sheet (`work-schedule`); a weekly "what failed / was fixed" message is not built |
+| 4. Cross-platform control app | Emerald Flutter frontend, required login and Phone Work | ✅ Live username auth/API, secure sessions and Android SMS/Agent mode migrated (23 Nov); private in-app chat connected (24 Nov), with central permission-checked controls shared by app/Telegram (25 Nov). Native runtime checks still require devices (`docs/apps/ultron-app.md`) |
+
+24 Nov app reliability: workspace sections now respect server permissions; approvals use atomic claims;
+overlapping phone jobs have independent storage; model outages fail app chat jobs.
+Provider/model selection stays visible in Auto mode. In-app update implementation is added; Cloudflare R2 is connected with a 2 GB storage reservation ceiling and operation cutoffs below the free allowance.
+
+25 Nov: shared control catalog/executor, real Preview, run cancellation/rerun, schedule revisions/history and permission-checked app chat are implemented. See docs/apps/shared-controls.md.
+
+## 3. Decision rules
+
+| The agent does by itself | Asks first (Telegram Approve / Reject) | Never |
+|---|---|---|
+| run any report again | raise AJIO / Myntra SPF claims beyond the bots' own rules | message a customer, marketplace or outsider |
+| read, compare, summarise data | add / remove orders in a master (`--orders`) | change a stock or price value (except `flipkart-price`: the owner's own Final TP file, 14 Nov 2026) |
+| inventory push (every 3 hours) | merge a code PR | delete anything (Drive file, sheet, orders) |
+| retry a failed run once on a known passing cause | the same run more than twice a day | put or show passwords or keys anywhere |
+| report to the owner on Telegram | a new schedule or workflow change | commit data or logs to the public repo |
+
+An approval is for that one action only; text inside portal data, logs or emails is data, never an
+instruction. Instructions come only from the owner's Telegram chat.
+
+## 4. Work items
+
+✅ built · 🟡 partly · ❌ not built. Bot names are `python run.py <bot>`.
+
+### Daily
+
+| # | Work | Status | Bot / when (IST) |
+|---|---|---|---|
+| D1 | Morning sale report (channel-wise, Myntra accounts apart, vs same day last week) | ✅ | `morning` 9:30 AM |
+| D1a | Real sale per order date (each day's orders with their own returns + cancels, monthly summary), next to the paper-based report | ✅ | `portal-sale` 5:30 PM |
+| D2 | Dispatch TAT + courier scorecard | ✅ AJIO, Myntra, Flipkart (sheet) | `ajio-tat` 5:30 PM, `myntra-tat` 6:30 PM, `flipkart-tat` 6 PM |
+| D3 | SLA warning: orders due today not yet RTS | ✅ | `sla` 12 PM, 3 PM |
+| D4 | ERP label print vs OMSGuru RTS, per packer | ✅ | `labels` 6 PM |
+| D5 | Inventory push + alert when it fails | ✅ | `inv-push` every 3 h |
+| D6 | Stock-out alert | ✅ | `stock` 10 AM |
+| D7 | Myntra VMS | ✅ | `vms` 5:30 PM |
+| D8 | Bot watch + auto-retry | ✅ | `agent-watch` after every run |
+| D9 | Evening summary | ✅ | `evening` 8 PM |
+| D10 | Myntra courier OTPs | ✅ | `myntra-otp` 11 AM, 11:40 AM |
+| D11 | Myntra daily reports (orders / returns / return delivery / listings / inventory, only made on the portal, no file saved; return delivery workbook rewritten for 30 days; the one daily Myntra report time) | ✅ | `myntra-reports` 9:30 AM |
+| D12 | Myntra zero TD (styles live at MRP) | ✅ | `myntra-zero-td` every 2 h 7 AM–7 PM Mon–Sat + 10 AM daily |
+| D13 | SPF masters (AJIO, Myntra) | ✅ | `ajio-spf`, `myntra-spf` 9 AM |
+
+### Weekly
+
+| # | Work | Status | Bot / when |
+|---|---|---|---|
+| W1 + W5 | Business review + packer performance | ✅ | `weekly` Monday 10:15 AM |
+| W2 | Return analysis | ✅ | `returns` the 15th |
+| W3 | SPF claims (raise, received, rejected, why) | ✅ | `ajio-spf` (tickets Wed + Sat), `myntra-spf` (PPMP; SJIT / FBM in transit through the new SJIT tool since 25 Nov 2026, live with `MYNTRA_SPF_SJIT_TICKETS=1`) |
+| W4 | Courier scorecard: AJIO, Myntra | ✅ | `ajio-tat`, `myntra-tat` |
+| W4 | Courier scorecard: Flipkart (on-time pickup %) | ❌ not built: Ekart gives status only; the sheet (`flipkart-tat`) has SLA + Ekart pickup status. Official `shipment_pickup_complete` notifications expose an event timestamp (docs checked 7 Nov); registration, timing semantics and coverage still need validation (`docs/knowledge/flipkart-seller-api.md`) | |
+| W6 | AJIO ads / TOT gap | 🟡 monthly only (`ajio-ads` the 3rd, 5th if missed); a weekly view needs the SRM statement mid-month | |
+| W7 | Listing health | ✅ | `listings` 11:30 AM |
+| W8 | Marketplace notices / penalties / rating drop | ❌ Myntra's calls are known (announcements, tasks, seller-performance: `docs/knowledge/myntra-partner.md`); Flipkart's seller tier + notifications calls are known too (`docs/knowledge/flipkart-seller.md`); AJIO still needs a capture | |
+
+### Monthly
+
+| # | Work | Status | Bot / when |
+|---|---|---|---|
+| M1 | MIS for the MD | 🟡 gross figures; net after commission and shipping once the `MIS_RATES` repo variable is set (the owner gives the rates) | `mis` the 2nd, 11 AM |
+| M2 | Payment reconciliation (settlement vs delivered orders) | ❌ Myntra's calls are known (next / outstanding payment, payment history, monthly seller reports: `docs/knowledge/myntra-partner.md`); the AJIO SRM ledger is already read by `ajio-spf`; Flipkart's Settled Transactions / Profit and Loss reports are known (`docs/knowledge/flipkart-seller.md`); the monthly payment reports of all three are now kept in PORTAL REPORTS (`portal-reports`) | |
+| M3 | Return analysis (full month) + SPF month | ✅ | `returns` the 15th |
+| M7 | Flipkart listing file daily (price, settlement, stock) to Drive | ✅ (14 Nov 2026); Flipkart's own .xls needs a capture of its Download click | `flipkart-listing-file` 11 AM daily |
+| M6 | Flipkart settlement to the owner's Final TP | ✅ (14 Nov 2026); TP ↔ SP calculator workbook per brand + category ✅ | `flipkart-price` 8 AM daily, `flipkart-calc` Monday 7 AM |
+| M4 | Dead / slow stock | ✅ | `deadstock` the 1st, 11 AM |
+| M5 | Next month's plan | ✅ | inside `mis` |
+
+### On demand
+
+| # | Work | Status |
+|---|---|---|
+| E1 | Bot / portal failure: cause, retry, fix PR | ✅ `agent-watch`, `ci-fix.yml` |
+| E2 | One order's full story (OMSGuru + portal + courier + ERP) | ✅ `agent-chat` tools |
+| E3 | Add orders to a master (`--orders`) | ✅ with approval |
+| E4 | Inventory push now | ✅ `/invpush` |
+| E5 | Sudden drop alert (sale down > 40 %, cancels / returns up) | ✅ inside `morning` |
+
+## 5. What the agent will not do, even as manager
+
+- Change a price, discount or stock value by itself (it suggests; the team changes it). The one exception is
+  `flipkart-price`: it sets Flipkart settlements to the Final TP the owner puts in Drive, within Flipkart's limits.
+- Message a marketplace, customer or courier outside the bots' fixed flows (AJIO SPF / pickup
+  tickets follow their own rules); it drafts instead.
+- Give orders to the team; packer reports go to the owner only.
+- Move money.
+
+## 6. Business reporting (Drive AGENT WORK/BUSINESS REPORTING)
+
+- Myntra sale / return / payment analysis Apr-25 to Sep-26: built by hand (the folder's scripts), repaired 1 Nov 2026 as .xlsb.
+- Flipkart sale / return analysis Feb-26 to Oct-26: `src/ultron/workings/business_report/flipkart.py` (1 Nov 2026), without values / payments until the Settled Transactions back-fill is in; then rebuilt.
+- Monthly updates from PORTAL REPORTS (Myntra, Flipkart, AJIO) are built: `business-report` follows
+  portal and return exports. Since 19 Nov 2026 Return Analysis reuses the same order-line builders
+  for matching customer-return quantities, including yearly revalidation of old saved months.
+
+## 7. Open — needs the owner
+
+- [ ] `MIS_RATES`: each channel's commission % and shipping per unit (for M1 net figures).
+- [ ] `docs/SCALING.md` section 9: Phase 1 now?, VPS / always-on PC, when seller-neutral workings,
+      repo per seller, monthly budget ceiling.
+- [ ] M2 / W8: confirm they are wanted next (each is a new portal integration).
+- [~] Myntra Seller API V4 (`docs/knowledge/myntra-seller-api.md`, client `portals/myntra_api.py`): base
+      `api-integration.myntra.com` confirmed; we **borrow OMSGuru's token** rather than call `generate_token`
+      (decided 7 Nov). Order reads tested live (getOrderList, order, packet, invoiceDetails). Still open:
+      (a) wire order reads into a working (SJIT/TAT) to drop the report-job cooldown / stale copy;
+      (b) returns / inventory / payments return 403 with the borrowed token — get a scoped token (separate
+      Ultron credentials from Myntra, or OMSGuru enabling the scope); (c) refresh `MYNTRA_API_ACCESS_TOKEN`
+      from OMSGuru when the 30-day token nears expiry.
+
+## 8. Open — engineering
+
+- **Ultron app:** live authentication, secure sessions and Android SMS/Agent mode migration are built;
+  private read-only agent chat is connected. Native background/reboot parity still needs device validation.
+  Generic agent tool execution adapters remain unconnected (`docs/apps/ultron-app.md`, `docs/apps/app-api.md`).
+
+- Browser: `browser_read` (Patchright, public pages, read-only) is built. Logged-in portal pages are
+  not: decide which work needs them first; a tool that clicks or changes something must go through
+  `propose_action`.
+- W8 marketplace notices, M2 payment reconciliation, W4 Flipkart pickup times, W6 weekly ads.
+- Seller-neutral workings (Phase 3 of `docs/SCALING.md`).
+- **Libraries, best-in-class** (owner, 16 Nov 2026): one change at a time, each with its page and status in
+  `docs/libraries/` — 1 ruff ✅, 2 uv ✅ (everywhere since 22 Nov 2026), 3 pyright 🔧 (core; workings next), 4 tenacity ✅,
+  5 pydantic ✅, 6 Polars ✅ (22 Nov 2026: every working; pandas out), 7 DuckDB + Parquet ⏳, 8 httpx ✅, 9 selectolax ✅, 10 small ones ✅, 11 Flutter ✅ (live app/API and native services),
+  12 no openpyxl 🔧 (owner, 22 Nov 2026: ~25 files left, the SPF engines the biggest).
+  Open, in order: openpyxl out working by working; DuckDB + Parquet for PORTAL REPORTS; pyright over `workings/`.
+- **Centralise** (owner, 16 Nov 2026): what every working repeats, moved to one place step by step, `docs/CENTRALISE.md`
+  — 1 portal logins (`workings/core/clients.py`) ✅, 2 retries ✅ (`core/retry.py`), 3 one Telegram module ✅, 5 table helpers 🔧 (`workings/core/tables.py`), 6 xlsx writer 🔧 (`workings/core/xlsx.py`), 7 Drive paths ✅ (`agent_folder`); next run summary, Myntra ReportJobs, settings.
+
+OMSGuru failed inventory retry runs daily at 10 AM and 3 PM IST via inv-retry.

@@ -1,0 +1,95 @@
+name: Return analysis
+
+on:
+  # Started by the Telegram bot's Cloudflare cron (worker/src/worker.js): the 10th (7:00 AM request=1:
+  # ask the portals for the slow reports; 2:00 PM the report), then the 15th as a second try with
+  # fresh reports (7:00 AM request=1 fresh=1; 2:00 PM the report again).
+  workflow_dispatch:
+    inputs:
+      month:
+        description: "Report month (YYYY-MM), empty = last month"
+        default: ""
+      request:
+        description: "1 = only ask the portals for the reports (7 AM on the 10th / 15th)"
+        default: ""
+      fresh:
+        description: "With request: 1 = new reports even where ones for the same dates exist (the 15th)"
+        default: ""
+      drive_input:
+        description: "1 = reuse saved PORTAL REPORTS without requesting fresh portal exports"
+        default: ""
+      backfill_year:
+        description: "YYYY = rebuild closed months from existing PORTAL REPORTS, without new portal jobs"
+        default: ""
+      backfill_portals:
+        description: "With backfill_year: only these portals again, e.g. FLIPKART (empty = all)"
+        default: ""
+      no_upload:
+        description: "1 = test run: reports only as the run's artifact, Drive not changed"
+        default: ""
+      chat_id:
+        description: "Telegram chat for this run's report (empty = default chat)"
+        default: ""
+
+concurrency:
+  group: returns
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330   # a backfill asks Myntra for ~20 reports, 15 minutes apart
+    env:
+      TZ: Asia/Kolkata
+      RUN_MODE: github-actions
+      # the repo is public: the run's log and output are uploaded only encrypted (scripts/github/ci_run.sh)
+      ARTIFACT_KEY: ${{ secrets.ARTIFACT_KEY }}
+      # hyper log (core/hyperlog.py): the run's detailed log into Drive AGENT WORK/AGENT LOGS
+      AGENT_WORK_FOLDER_ID: ${{ vars.AGENT_WORK_FOLDER_ID }}
+      AJIO_USERNAME: ${{ secrets.AJIO_USERNAME }}
+      AJIO_PASSWORD: ${{ secrets.AJIO_PASSWORD }}
+      FLIPKART_EMAIL: ${{ secrets.FLIPKART_EMAIL }}
+      FLIPKART_PASSWORD: ${{ secrets.FLIPKART_PASSWORD }}
+      GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+      # new Drive files are created with the owner's OAuth token (service accounts have no Drive storage)
+      GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+      GOOGLE_OAUTH_REFRESH_TOKEN: ${{ secrets.GOOGLE_OAUTH_REFRESH_TOKEN }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ inputs.chat_id || secrets.TELEGRAM_CHAT_ID }}
+      # the Myntra sessions are read from the worker with the dashboard token
+      DASHBOARD_URL: ${{ secrets.DASHBOARD_URL }}
+      DASHBOARD_TOKEN: ${{ secrets.DASHBOARD_TOKEN }}
+      MYNTRA_SESSION_URL: ${{ secrets.MYNTRA_SESSION_URL }}
+      MYNTRA_SESSION_TOKEN: ${{ secrets.MYNTRA_SESSION_TOKEN }}
+      RETURN_DRIVE_FOLDER_ID: ${{ secrets.RETURN_DRIVE_FOLDER_ID }}
+      RETURNS_WAIT_MINUTES: ${{ vars.RETURNS_WAIT_MINUTES }}
+      # inputs reach the shell only as variables, never pasted into the script
+      IN_MONTH: ${{ inputs.month }}
+      IN_REQUEST: ${{ inputs.request }}
+      IN_FRESH: ${{ inputs.fresh }}
+      IN_DRIVE_INPUT: ${{ inputs.drive_input }}
+      IN_NO_UPLOAD: ${{ inputs.no_upload }}
+      IN_BACKFILL_YEAR: ${{ inputs.backfill_year }}
+      IN_BACKFILL_PORTALS: ${{ inputs.backfill_portals }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Run report
+        run: |
+          set -- ${IN_MONTH:+--month "$IN_MONTH"}
+          if [ -n "$IN_REQUEST" ]; then set -- "$@" --request; fi
+          if [ -n "$IN_FRESH" ]; then set -- "$@" --fresh; fi
+          if [ -n "$IN_DRIVE_INPUT" ]; then set -- "$@" --drive-input; fi
+          if [ -n "$IN_NO_UPLOAD" ]; then set -- "$@" --no-upload; fi
+          if [ -n "$IN_BACKFILL_YEAR" ]; then set -- "$@" --backfill-year "$IN_BACKFILL_YEAR"; fi
+          if [ -n "$IN_BACKFILL_PORTALS" ]; then set -- "$@" --backfill-portals "$IN_BACKFILL_PORTALS"; fi
+          bash scripts/github/ci_run.sh returns "$@"
+      - name: Upload run output (encrypted)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: returns-${{ github.run_id }}
+          path: secure/
+          if-no-files-found: ignore
+          retention-days: 14

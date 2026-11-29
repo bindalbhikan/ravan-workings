@@ -1,0 +1,105 @@
+# Myntra partner portal (`partnersapi.myntrainfo.com`) — what the calls are for
+
+Learned from the owner's captures of 23–24 Oct 2026 (dashboard, OTC page, SPF tickets, pricing).
+Field-level detail of every call: `api/partnersapi.myntrainfo.com.md`. Login, cooldowns and the
+report jobs the bots already use: `docs/PORTALS.md` (Myntra section).
+
+Every call needs the account's login session (worker KV `myntra_session`, `_dbcc`, `_fmcc`;
+`portals/myntra.py` sends it). Answers are `{status: {statusCode, statusMessage, statusType}, data}`
+unless noted. **Read** = only reads; **Changes** = saves something on Myntra: never called by the
+agent without the owner's approval, and only through a working built for it.
+
+## Already used by the bots
+
+| Call | Kind | Used by |
+|---|---|---|
+| `GET /api/boot/partners` | Read | `portals/myntra.py`: which account the session belongs to (partner id), xsrf token |
+| `GET /api/location/otc?trip&warehouse` | Read | `myntra-otp`: courier pickup / return OTPs (`otcDetails[]: courierCode, otc`) |
+| `GET /api/partners/report/summary/payment-history` | Read | `myntra-spf`: payments (`payments[]: paymentMethod, utrNumber, paymentDate, amount, adviceId`) |
+| `GET /api/partners/report/jobs/getWaitingTime` | Read | `portals/myntra.py` `check()`: a cheap call that tells a live session from an expired one (`SessionExpired`) |
+| `GET /api/partners/report/summary/last-payment` (+ `/breakup?page_number&page_size&paymentAdvisorId`) | Read | `portals/myntra.py`: the payouts the dashboard still shows (`data[]: prepaid[] / postpaid[]: adviceId, utrNumber`) and an advice's line rows (`content[]`), used when the payment CSV link is broken |
+| `GET /api/spf/v2/fetchClaimByTicketId`, `GET /api/file-manager/getUploadToken/spfJob`, `POST /api/spf/createRnrBulkTickets` | Read / Changes | `myntra-spf`: claims read, bulk SPF tickets (file uploaded to the signed link, then the job) |
+| `GET /api/spf/fetchNewClaimSJIT?factCoreId&fetchAccio=true`, `GET /api/spf/v2/getTickets?modelType=SJIT` (filter `factCoreId`), `POST /api/spf/createRnrBulkTickets` with `modelType: SJIT` | Read / Changes | `myntra-spf` (25 Nov 2026, the new SJIT SPF tool): one item by Fact Core Item ID (= SJIT returns report 70's `core_item_id`): `itemStatus` (SHIPPED / STORED), `itemType`, `inwardDate`, `grnDate`, `lotBarcode`, `stnNumber`, return-to-vendor `roId / roStatus / roType / roDeliveredDate`, `ticketId / issueCategory / status` of a claim on it; SJIT claims; bulk claim from an xlsx with one `FactCoreId` column. Categories `INWARD_REJECTIONS_DELAY_IN_RETURNS`, `SHORTAGE_IN_RSTN`, `STN_GRN_AT_WAREHOUSE_NOT_SETTLED_NOR_RETURNED`. `fetchNewClaim?id=<core id>` answers "No valid orders found": SJIT has its own call |
+| `GET /api/spf/getComments?fwTicketId` | Read | `myntra-spf` (`spf_comments`): the Seller Support replies on a claim taken up there (`fwTicketId` of fetchClaimByTicketId): `data[]: comment (HTML), user, createdOn` (MM-DD-YYYY HH:MM:SS IST), newest first. The SPF ticket comments come from here, not from fetchClaimByTicketId (its `history` is status -> time only) |
+| `PUT /api/spf/updateClaim` | Changes | `myntra-spf` (`spf_reply`): answers a claim in AWAITING_SELLER_RESPONSE: the whole claim sent back unchanged (minus styleInfo / sellerId) with status OPEN, replyComment, no attachments |
+
+| `GET /api/file-manager/getUploadToken/cms`, `POST /api/diy-cataloguing/style-grouping/bulk-upload/submit`, `.../find/entries`, `.../export/report` | Read / Changes | `myntra-grouping`: colour group uploads, their jobs and result reports |
+
+## Not used yet — what each could give us
+
+### Notices and seller rating (plan item W8)
+
+| Call | Kind | What it gives |
+|---|---|---|
+| `GET /api/partners/notifications/announcements?start&fetchSize` | Read | Myntra's announcements to the seller: `title`, `content`, `priority`, `activationDate`, `expiryDate`, `createdOn`. New ones since the last run = the W8 "new notice" alert. |
+| `GET /api/partners/notifications/tasks?recipient&type&fetchSize` | Read | the seller's pending tasks / action items (`data` list). |
+| `GET /api/partners/seller-performance/dashboard` | Read | quarterly seller scorecard: `evalQuarter`, `totalStars`, `finalSellerTier`, `metricScores[]`, and last quarter's `previous*` metrics (cancel, breach, return, rating, freshness). A drop in stars / tier = W8 "rating drop" alert. |
+| `GET /api/partners/seller-performance/contract-tier`, `/tier-cutoff` | Read | the contract tier and the cut-offs for each tier. |
+| `GET /api/seller-dashboard/home/summary` | Read | health per tab: overview, listing and inventory, pricing, customer impressions (`health`, `gmv_impact`). |
+| `GET /api/seller-dashboard/summary` | Read | today / this week GMV and orders, fulfilled, cancellation and return requests, pending packing / handover — a quick cross-check for `morning` and `sla`. |
+| `GET /api/seller-dashboard/actions-cards` | Read | Myntra's suggested action cards (`cardName`, `description`, `priorityWeight`, `redirectionUrl`). |
+
+### Payments (plan item M2)
+
+| Call | Kind | What it gives |
+|---|---|---|
+| `GET /api/partners/report/summary/next-payment` | Read | the next payout: `paymentDate`, `prepaidAmount`, `postpaidAmount`, `totalAmount`. |
+| `GET /api/partners/report/summary/outstanding-payment` | Read | money still due: `prepaidAmount`, `postpaidAmount`, `totalAmount`, `updated_at`, `detailsLink`. |
+| `GET /api/partners/report/summary/payment-history?fromDate&toDate&type&pageNo&pageSize` | Read | every payout with UTR and advice id (already read by `myntra-spf`). With the order report it is the start of payment reconciliation: delivered orders vs settled amounts. |
+| `GET /api/partners/sellerreports/all-new?month&year` | Read | the list of monthly seller reports (`data.OTHERS[]: displayName, reportName, reportPath`) — settlement / commission statements to download. |
+
+### Pricing and discounts (owner's action only)
+
+| Call | Kind | What it does |
+|---|---|---|
+| `POST /api/pricing/fetchRecommendationsFilter` `{pageIndex, pageSize, tab}` | Read | Myntra's price recommendations per style: MRP, current selling price, settlement amount, commission %, GTA / pick-and-pack fees. Useful for the MIS net margin (instead of guessed `MIS_RATES`). |
+| `POST /api/pricing/settlement-pricing/view` `{styleId}` | Read | one style's full price breakdown (commission, fees, settlement). |
+| `GET /api/pricing/fetchSellerTerms` | Read | the seller's commercial terms. |
+| `POST /api/pricing/filterDos/{partner}` | Read | discount overrides (`discountOverrideDTOs[]`: type, value, start / end, status) — which styles carry which discount (zero TD check). |
+| `POST /api/pricing/jobtracker/job/filterjobs`, `GET /api/pricing/jobtracker/job/{id}` | Read | status of bulk pricing jobs (`status`, `successFileName`, `errorFileName`). |
+| `POST /api/pricing/settlement-pricing/calculate/CALCULATE_SELLING_PRICE` | Read (calculator) | selling price for a wanted settlement amount. |
+| `PUT /api/pricing/settlement-pricing/approve/CALCULATE_SELLING_PRICE` | **Changes** | sets a style's selling price. Never by the agent (plan §5: prices are changed by people). |
+| `PUT /api/pricing/sellerDiscountAction/{partner}` `{discountOverrideIDStatuses[]}` | **Changes** | accepts / rejects discount overrides. Never by the agent. |
+
+### Account and warehouse
+
+| Call | Kind | What it gives |
+|---|---|---|
+| `GET /api/partners/vms/v3/partner?ids` | Read | the partner record (name, status, MSME, contact persons). |
+| `GET /api/partners/vendorService/v3/partnerContactAddress/partner/addressType/SHIPPING` | Read | the shipping address(es) and warehouse codes. |
+| `POST /api/warehouse/getWarehouseDetailsInBulk` | Read | warehouse details (zones, capacity, status). |
+| `GET /api/partners/leftnav/fbm-status` | Read | `isFbm`: whether the account is fulfilled by Myntra. |
+| `GET /api/spf/v2/getTickets?status&modelType&page&pageSize` | Read | the SPF ticket list (status, compensation amount, UTR). |
+| `GET /api/spf/fetchNewClaim?id` | Read | the returns that can be claimed on a new SPF ticket. |
+| `POST /api/spf/createFwTicket` | **Changes** | opens a dispute on a rejected claim (`ticketId, description, orderId, returnId, trackingId, skuId, styleId, issueCategory, returnReason, attachments`), used by `myntra-spf`. The box's terms speak of notice within 7 days of RTS delivery and at least 5 images for used products; a dispute with no images was accepted on 4 Nov 2026. |
+
+### Portal pages and reports seen in the UI (7 Nov 2026, no capture yet)
+
+Read from the portal screens (calls not captured, so no paths): a netcap of each page is needed before a
+working uses it. The official API for orders, returns, stock and payments: `myntra-seller-api.md`.
+
+| Page | What is there |
+|---|---|
+| `/Reports/ops-reports` | Operational Reports. Besides the three the bots use: `Seller_Listings_Report`, `Seller_Inventory_Report`, `SJIT_Inward_Items`, `SJIT_Inwards_Summary`, `SJIT_Returns_To_Vendor_Report`, `SJIT_Inventory_Report`, and `MDirect_*` (Orders, Returns, Cancellation, Inventory, Listings). The list depends on store / partner type. History from 1 Jan 2024; older ones only through Partner Support. Report ids: see the table below (16 Nov 2026). |
+| `/Reports/seller-reports` | Financial Reports: Monthly / Event / One Time, month picker, categories Others / Commission / Logistics. Rows seen: sales revenue, non-order settlement, restocked B2C, GSTR RTO / Packed / RT, unsettled deductions, royalty, SPF, settled / unsettled revamped reports, B2C, PnL, order flow, invoices, credit notes (M2; the list call is `sellerreports/all-new` above). |
+| `/ReturnInsights` | return reasons grouped by style, filters month range / style / brand / category, "View Reasons", Return Tracking, downloads. Could feed a per-style return-cause report. |
+| `/Pricing/manage` | discount overrides (DO id, status, start date, source), Discounts / Pricing / Upload History, Auto Approval Setup (calls: `filterDos`, `jobtracker` above). |
+| `/Pricing/recommendations` | "Access Denied" for the account used on 7 Nov 2026 (check which account can use the `fetchRecommendationsFilter` call above before building on it). |
+| `/Catalog` | Listings Management: brand / category / style / listing / approval filters, Download All, bulk update. |
+
+Left out as noise: `seller-activation/seller-achievements`, `actions-cards/card-event` (click
+tracking), `delighted/people` (survey, 403).
+
+### Report ids of `/report/jobs/schedule` (from the jobs list, `reportEntry.name`, 16 Nov 2026)
+
+Dated (reportStartDate / reportEndDate): 4 Seller_Orders_Report, 12 Seller_Returns_Report, 30 MDirect_Returns_Report,
+32 MDirect_Orders_Report, 50 SJIT_Inward_Items, 52 SJIT_Inwards_Summary, 54 SJIT_Returns_To_Vendor_Report,
+68 SJIT_Orders_Report, 70 SJIT_Customer_Returns_Report, 76 Seller_WPR_Report, 80 SJIT_Inv_recon,
+84 Return_Delivery_Report, 104 seller_notif_first_inv_push, 105 seller_notif_pmr_not_addressed, 109 Test_Whole_WPR,
+116 SJIT_Inwarded_Inventory_Report.
+Snapshots (no dates): 14 Seller_Listings_Report, **16 Seller_Inventory_Report** (made daily by `myntra-reports`, not
+downloaded), 24 MDirect_Inventory_Report, 26 MDirect_Listings_Report, 64 SJIT_Inventory_Report, 66 SJIT_Listings_Report,
+86 OMNI_Listing, 87 OMNI_SIM, 99 CatalogSnapshot00, 107 CatalogSnapshot_ITFAS_2026, 108 Style_Visibility_Report,
+110 Out_of_stock_High_selling, 117 SJIT_Stock_Snapshot_Report. 78 Rebate_Event_Level_Report takes eventId / sellerId.
+A dated job's rows: orders by `created on`, returns by `return_created_date` (RTO lines: `order_rto_date`),
+return deliveries by `deliver_to_seller_date`.

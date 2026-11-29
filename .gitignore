@@ -1,0 +1,44 @@
+# secrets
+.env
+myntra_session.json
+myntra_session_*.json
+myntra_cookie.txt
+netcap-*.json
+service_account.json
+*.json.key
+# run output and business data (data stays on Google Drive, never in git: the repo is public)
+output/
+secure/
+data/
+sjit/
+*.xlsx
+*.csv
+# python / node / tools
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.venv/
+venv/
+node_modules/
+.wrangler/
+scripts/**/*.txt
+# network captures (netcap exports) of the portals
+netcap/
+return genra.json
+flipkart cap.json
+fl tax sel report.json
+# Google Drive folder settings
+desktop.ini
+
+.claude/settings.local.json
+client_secret*.json
+
+# Android app (built on GitHub, kept in Drive AGENT WORK/ULTRON PHONE)
+*.apk
+*.keystore
+# wrangler dev's local secrets
+.dev.vars
+.wrangler/

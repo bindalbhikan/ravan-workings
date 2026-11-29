@@ -1,0 +1,201 @@
+# Portals — the outside systems the bots use
+
+One client per system in `src/ultron/workings/portals/`. Logins are GitHub secrets / the local `.env`; nothing
+here is a secret. Each section ends with the lessons that cost a run to learn.
+
+## Myntra partner portal — `portals/myntra.py`
+
+* **Login**: has a reCAPTCHA, never bypassed. A login made by hand in Chrome is reused: the
+  `cookie:` request header copied from DevTools (Network → a `partnersapi.myntrainfo.com`
+  request), saved with `python scripts/myntra/myntra_session.py [MAIN|DBCC|FMCC]` (no argument = the
+  files `scripts/myntra/main.txt`, `dbcc.txt`, `fmcc.txt`) to the worker KV (`myntra_session`,
+  `myntra_session_dbcc`, `myntra_session_fmcc`; MAIN also the secret `MYNTRA_SESSION_JSON`).
+  Login cookies `erp.at` (3 h), `erp.rt` (24 h), `session` (30 d) are httpOnly and host-only on
+  `partnersapi`: page JavaScript, captures (netcap) and a Chrome extension cannot read them.
+* **Keeping it alive**: every run that uses a session saves the cookies the portal renewed back
+  to the worker (`save_to_worker`); the 7 AM and 3:30 PM runs touch all three accounts. A session
+  used twice a day has lasted for days. **Do not log out of the portal** — that ends the bot's
+  session too. Logged out = HTTP 401 → Telegram alert.
+* **Accounts**: MAIN 19170 (also SJIT), DBCC 32207, FMCC 35426 — separate logins.
+* **Reports** (`storeId 2297`, `partnerType PPMP`, one job ≤ 1 month):
+  `Seller_Orders_Report` 4, `Seller_Returns_Report` 12, `Return_Delivery_Report` 84. The SJIT reports are asked
+  for with `partnerType SJIT` (`REPORT_PARTNER` / `query_for`): `SJIT_Customer_Returns_Report` 70 (by return / RTO
+  date; `core_item_id` = the SJIT SPF tool's Fact Core Item ID, blank on its PPMP lines).
+  `POST /api/partners/report/jobs/schedule` → poll `GET /api/partners/report/jobs/search` until
+  `COMPLETED` → download via `/api/file-manager/getDownloadUrl?url=<successFile>` (redirect to a
+  signed link; the blob URL itself is private). A job takes ~5–10 min.
+* **Cooldown**: the same report again within 15 minutes is refused with *"Internal server error
+  while scheduling…"* (HTTP 200). Different reports can be requested together. After any request
+  or refusal, the next request of that report waits ~16 min (`schedule()` waits out one refusal).
+* **Polling**: refresh a queued job before applying a shared deadline; a scheduling response can still
+  say CREATED after the portal has completed it while another report was being waited for.
+* **Reuse**: a job for exactly the same dates (`exact_job`) or covering them (`plan`, SJIT) is
+  reused. Statuses like `INTERRUPTED`, `FAILED`, `EXPIRED` are dead — never reused or waited for.
+  A job that will not download is asked for again (`collect_or_regenerate`).
+* The same refusal also comes **outside** the cooldown (14-16 Nov 2026: a report refused again
+  after the 16-minute wait), and a job can be killed (`INTERRUPTED`: "Connection refused",
+  "Query killed because the cluster is out of memory"). Asking again later works.
+* Backfilled months: the order report carries the return status as of the day it is generated.
+* **SPF, SJIT model** (new tool, 25 Nov 2026): `getTickets?modelType=SJIT` (filter `factCoreId`),
+  `GET /api/spf/fetchNewClaimSJIT?factCoreId&fetchAccio=true` (the item: `itemStatus` SHIPPED / STORED, inward /
+  GRN dates, return-to-vendor `ro*`, a claim already on it), `createRnrBulkTickets` with `modelType SJIT` and a
+  `FactCoreId` xlsx (sample `spf-claims/SJIT_RNR_SAMPLE_FILE.xlsx`). Bulk categories: Inward Rejections - Delay in
+  Returns, Shortage in RSTN, STN GRN'd at the warehouse but not settled nor returned. Used by `myntra-spf`.
+* **Stale data**: the order report is built from a copy of Myntra's data renewed once a day (it runs to
+  ~03:30 AM IST), and the copy is renewed only after 7 AM: a job asked for on 6 Nov 2026 at 07:01 held
+  5 Nov only up to 03:28, one asked for at 09:36 held all of 5 Nov. `data_stamp` (newest time in any
+  date column) tells how fresh a file is; `reports()` (SJIT, TAT) counts a job's days only up to the
+  day before it. `ensure` / `exact_job` users (portal sale, monthly, returns) do not check this yet.
+* Buyer site (`www.myntra.com`): fixed rule, bots read it with Scrapy spiders only, no browser. On
+  4 Nov 2026 a Patchright page load failed with `ERR_HTTP2_PROTOCOL_ERROR` (bundled Chromium and
+  installed Chrome), while the Scrapy zero TD run from the office PC took 94 seconds. GitHub's
+  runners get 403, so those runs use the ULTRON app's Agent mode.
+* Buyer-site colour groups (`www.myntra.com/gateway/v2/product/<style>`): the `colours` lists can
+  differ between members of the same group (verified 4 Nov 2026). An inactive style can show the
+  full group while other members omit it, including a two-style group where one member returns an
+  empty `colours` list and the other explicitly lists its partner. The grouping checker uses membership in the main
+  group's response; it does not require identical lists on every product page.
+  Group members can also return overlapping subsets or share the same external colour partner.
+  The checker joins these explicit links before comparing the live group with the intended SKUs;
+  it preserves each original response separately for inspection.
+
+## AJIO Seller Central — `portals/ajio.py`
+
+* Login: Reliance seller OAuth form, username + password, no OTP (`AJIO_USERNAME/PASSWORD`).
+* Dropship **order report**: `POST /malekith/vision/v1/dropship/order/report/download?from=&to=`,
+  **RTV report**: `.../dropship/rtv/report/download`; form `pobIds=DV00348890,DV00316239`,
+  headers `X-Tenant: AJIO`, `x-pob-id`, `businessModel: B2C`. Max **31 days** per download.
+  Direct downloads — nothing to reuse or wait for.
+* RTV `Return Type` also uses `SELF_SHIP_WITHOUT_SHIPPING_CHARGE` for customer returns (seen in
+  Oct-Nov 2026). Treat it like `SELF_SHIP`, with positive Return QTY and the order month's return window.
+* SPF tickets (list, detail, comment, create) — used by the AJIO SPF bot.
+
+## Flipkart Seller Hub — `portals/flipkart.py`
+
+* API discovery, 7 Nov 2026: [Seller Hub reverse-engineering notes](knowledge/flipkart-seller.md),
+  [GraphQL operation inventory](knowledge/flipkart-graphql.md), and
+  [official OAuth API reference](knowledge/flipkart-seller-api.md). Official report endpoints use
+  a separate paid partner entitlement; their documented retention is not a verified Seller Hub limit.
+
+* Login: JSON POST `/login` (`FLIPKART_EMAIL/PASSWORD`); CSRF from `/getFeaturesForSeller`.
+* Report centre, 4 Nov 2026: the same report and dates are refused while the link is active (HTTP 500 around a 400, "has already been requested"). The Oct-26 Orders file had no 31 Oct and fewer lines on some days (27 Oct: 377) than a 10-day range asked the same day (31 Oct: 300; 27 Oct: 414). Cause not known.
+* FBF units: `/napi/metrics/search` filtered on Flipkart's own warehouses (sale bot).
+* Report centre (`/napi/metrics/bizReport/`): at most 20 new report requests a day; over it `submitReport` answers HTTP 500 around a 429 ("daily quota of 20 reports"). Downloading finished requests does not count.
+* **Report centre**: `POST /napi/metrics/bizReport/submitReport?reportName=<name>` with
+  `{"from_date","to_date","file_format":"EXCEL","type":"ONETIME","filters":[{"values":[from,to],
+  "operator":"RANGE","name":"date"}]}` → poll `report/getReportsV2` (paged, 50 per page) until
+  `FILE_STORED` → `GET downloadReport/<request_id>_<created_at>.xlsx?token=<id>&sellerId=<sid>`.
+  Return analysis uses Tax Reports → **`Sales Report`** and Fulfilment Reports → **`Returns`**
+  (the Fulfilment "Orders" report is a different one).
+* **Returns retention: about four months.** Returns reports for older months are empty (~10 KB)
+  or start mid-month — also when requested by hand. Such a month is left out (never shown as
+  0 % returns). The Sales Report carries Return events but cannot split RTO from customer returns
+  and has no reasons, so it is not used for returns.
+* The local `.env` `FLIPKART_PASSWORD` was stale on 2026-10-18 (GitHub's secret works).
+* **Listings and prices** (`flipkart-price`, tested live 14 Nov 2026; `fk-csrf-token` header):
+  * `POST /napi/listing/listingsDataForStates` `{"search_text":"","search_filters":{"internal_state":"ACTIVE"},
+    "column":{"pagination":{"batch_no":n,"batch_size":100}}}` → `count`, `listing_data_response[]` (sku_id,
+    listing_id, product_id = FSN, vertical, service_profile, mrp, `ssp` selling price, `esp` bank settlement).
+    500 a page → HTTP 500. **Do not sort**: with `sort` (demand_weight) pages repeat and skip rows (6,388 rows,
+    5,389 listings); sku_id / listing_id sorts → HTTP 500. Unsorted pages still drop a few now and then
+    (6,384 of 6,388): read again and merge by listing_id.
+  * Calculator: `POST /napi/graphql` `settlements_calculator_web_getAverageSettlementPrice`, `listings` up to
+    50 per call: forward `{listing_id, selling_price}` or reverse `{listing_id, type:"reverse", settlement_value}`,
+    `darwin_tier` from `GET /napi/darwin/finalTier`, `new_reverse_api: true`. Answer by listing id: selling_price,
+    settlement_value, settlement_status (`SETTLEMENT_VALUE_ACHIEVED`, or `DELTA_IN_SETTLEMENT_VALUE` with price 0
+    when the settlement falls in a fee-slab gap), total_fees_and_taxes, zone_level_splits (FBF / NON_FBF share,
+    fee groups: commission, shipping, fixed fee, collection, pick and pack, with GST). The `esp` is this blended value.
+  * Rate card: `POST /orchestrator/graphql?` `GetPlatformFeeOrchestrator` / `GetClosingFeeOrchestrator` /
+    `GetCollectionFeeOrchestrator` / `GetReverseShippingFeeOrchestrator`, input `{serviceProfile, partnerContext:
+    "flipkart", darwinTier, date, fsn}` → slabs by price (asp) or weight. 14 Nov, apparel set: commission 14%,
+    fixed fee Rs 10 up to 1,500 / Rs 20 above, collection fee 0.
+  * `GET /napi/listing/priceUpdateHistory?id=<listing_id>&attribute=esp|ssp` → channel, timestamp, old / new value.
+  * **Changes the price**: `POST /napi/listing/updateSellingPrice?userName=<display name>` `{"listingUpdate":{<sku>:
+    {"product_id":<FSN>,"price":{"mrp","selling_price","currency":"INR","esp"}}},"priceRecoUpdate":{}}` →
+    `{<sku>:{"status":"SUCCESS"}}` or FAILURE with errors (code 25025): settlement up to +20% a time (10% on
+    some listings), down to −30% a time, up only 2 times a day, discount up to 90%, price at least Rs 109 in one step.
+  * Stock: `POST /napi/listing/listingsStockCount` `[{listing_id, service_profile}]` (200 a call, 0.5 s) → by listing id
+    `FBF: [{quantity, locationId}]`, `NON_FBF: [{quantity, reserved, locationId}]`. States readable in the listing table:
+    ACTIVE (6,388), INACTIVE (123), ARCHIVED (15,567); BLOCKED → HTTP 500.
+  * The listing file (`POST /napi/listing/enqueueDownload`, `stockFileDownloadRequestStatus`, ~4 min for 6,388) gives a
+    `file_link` under `/operations/downloadFile/`; the download path behind it was not found (the bare link and
+    `/napi/...` guesses give HTML / 404). Not needed: the listing table has the same prices.
+
+## Reliance SRM — `portals/srm.py`
+
+* Statement of accounts (the AJIO vendor ledger: G4 payments, IC reversals, TOT charges):
+  `POST https://srm-rrscm.ril.com/srm/rdl/api/v1/report/statement-off-acc/fetch`, company 9008.
+  `payment_rows()` gives the columns of the hand-downloaded `StatementOfAccount*.xlsx`
+  (DT, VENDORCODE, DOCDATE `dd.mm.yyyy`, AMOUNT, TEXT, …). Used by AJIO SPF and AJIO ads gap.
+
+## OMSGuru returns - `workings/erp_oms_return/accept.py`
+
+* Accept a return: Orders > Quick Returns (`/orders/quickReturns`, manual mode, searching by AWB accepts nothing) opens a form; `POST /orders/processOrderReturn` with `data[SkuQty][n][good]` and the return warehouse. It answers JSON (`"result":"OK"` or `"Fail"`).
+* An order with no return yet (Ready to ship, Delivered ...) also needs `data[Invoice][confirm_return_type]` (`courier` / `customer`), else it answers "Invalid Invoice Status". One AWB can open several forms.
+* Stock: accepting moves the unit from Return Transit to Putaway; In Stock does not change until someone does the Putaway (`/sku_transaction_logs/export_form` shows each move). Undo: `/orders/revertReturnReceived/<id>`.
+* Order note: `POST /orders/addInvoiceNote/<id>` with `data[note]` and `oms_token` (the page's `csrf-token` meta).
+
+## Flipkart NXT Insights
+
+* `POST /napi/metrics/search` with `x-view-name: sell_more_aggregated_groupby_view`: gross, cancellation (it holds RTO too) and return units and amounts by order date, pivoted by state; this is the NXT Insights > Earn More screen (`FlipkartClient.earn_more`). `gross_units`, `gross_amount`, `cancellation_units`, `cancellation_amount`, `return_units`, `return_amount`; net = gross less both. Interval `MONTHLY` for a whole month gives the screen's exact figures from Nov-25 on (Aug-26 checked); `DAILY` has no data before May-26 and differs a little. Its rupees run above every price column of the tax Sales Report (not explained).
+
+## DigiBizz ERP — `portals/erp.py`
+
+* Report preview API (`ERP_USERNAME`, `ERP_PASSWORD`, `ERP_USER_TOKEN`; password AES-encrypted
+  like the web app). Report **58** GR GRN (returns booked into the warehouse), report **62**
+  Shipping Label Print / packing (`packed(portal, since)`).
+* In report 62 the "Order ID" is the **AWB** for AJIO and the **Myntra tracking number** for Myntra.
+* **Never page a report** (`skip` / `take`), measured 4 Nov 2026. Without a sort each page has its own order: a read of 28,071 rows
+  repeated about 1,200 and lost about 700 with its count still right, not on every read. With a `filter`, `skip` is ignored: every
+  page repeats the first 10,000 and the rest, the newest rows among them, never come. `report()` asks for everything in one request,
+  sorted on every column, and raises when the rows are not `totalCount`, the status is not 200 or the answer has no data.
+* The count and the rows come from two queries on the server: while the warehouse is packing, a line can land between them
+  (6 Nov 2026, 5:30 PM: report 62 gave 522 rows of 521 and ERP vs VMS was skipped). `report()` now asks again up to 4 times
+  (5, 10, 15 s apart) when they disagree, and raises only if they never agree.
+
+## OMSGuru — `portals/omsguru.py`, `portals/omsguru_returns.py`
+
+* An item's status on the order list has no suffix: `Return Received`, `Return Init`, `Cancel Init`, `Cancelled Return Received` (the status filter's names add ` - RTV` / ` - RTO`). `item_status` knows both.
+* The site answers **HTTP 500** for minutes at times, even on `/login` (15 Nov 2026, 3 AM and 6 AM):
+  `get()` tries a server error / dropped connection 7 times over ~3 minutes.
+* The order list's columns can move: `Channel Push` appeared before `SLA Date` on 5 Nov 2026. `sla_column` finds SLA Date by its header and stops the read if it is gone.
+* The order list stops near 3,000 orders: `vms.list_rows` reads a day at a time, `order_lines` halves a window near the limit (the halves share a minute, so a line read in an earlier window is not counted twice; two equal lines inside one window are real).
+* One session (`OMSGURU_EMAIL/PASSWORD/OTP`), warehouse by warehouse; list pages, order pages,
+  search box (AWB / order id). The search box answers an **empty body** for no match; an HTML page is the login or an error page and raises, never "not found". `omsguru_returns.ReturnLookup`: an item counts as received only
+  when its order page shows "Return Log RT… (date)". Myntra masters have no SKU, so Myntra
+  lookups match the order on its AWBs / store order id.
+* An order list line's status carries what became of it (Return Init, Return Received, Cancel Init,
+  Cancelled ...), also for channels with no portal client: `portal-sale` reads it by order date
+  (`order_lines_range`, some channels, one window per month). The channel filter on the orders page needs a
+  warehouse chosen first (`set_warehouse`), or `channel_names` finds no list.
+* Reports > **Returns Received** (`/reports/returns_received`): units booked in per channel, at once; its
+  Channel Breakup is the range's total whatever "group by" says. Not used: from mid Sep 2026 far fewer units
+  are booked in than the paper register shows. Courier / Customer Returns are **queued** (2-10 minutes,
+  then a notification): a POST starts a job, not used.
+
+## VMS — `src/ultron/workings/vms/vms.py`
+
+* `fkvms.synlabs.io`: login and the AWBs that have a packing-video scan (VMS bot).
+
+## Couriers — `src/ultron/workings/awb_tracker/`
+
+* BlueDart, Delhivery, Ekart, Shadowfax, Valmo, XpressBees. A courier with no record of an AWB
+  is "not found", not an error (Delhivery forgets after ~2–3 months).
+
+## Google Drive — `core/drive.py`
+
+* Service account `ajio-tat-bot@storied-port-441507-k7.iam.gserviceaccount.com` needs Editor on
+  each folder / workbook. It can update and create folders but **not create files** ("Service
+  Accounts do not have storage quota"): with the Drive owner's OAuth refresh token (`GOOGLE_OAUTH_*`,
+  `scripts/google/oauth_token.py`) Drive is used as the owner, who can create files. Uploads are
+  resumable.
+* `DriveFile.upload()` refuses when the file changed on Drive since it was downloaded. Drive can
+  answer a 502 on a master's upload (3 Nov 2026): a 5xx, a rate limit (429, 403 `rateLimitExceeded`),
+  a timeout or a dropped connection, also on the token refresh, is tried three times (10 s, 30 s apart).
+  Every read through `RetrySession` does this by itself, also for code using a folder's `.http`. A
+  write is tried again only by the upload methods: the change check repeats before each try, and this
+  run's own content found on Drive means the upload is done (a 502 can still have saved it). A new file
+  that a failed try did create is reused, never made twice. Creating a folder is not tried again.
+* The bot cannot delete files you own: to drop data it overwrites the file (e.g. header-only CSV).
+
+The Failed tab requires a warehouse selection. Its retry form posts selected listing IDs to /channel_listings/process_failed_listings/1. The success notice confirms queuing only.
