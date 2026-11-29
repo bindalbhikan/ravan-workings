@@ -1,0 +1,295 @@
+[
+ {
+  "name": "mastersheet",
+  "workflow": "master-sheet.yml",
+  "auto": false,
+  "inputs": [
+   "no_upload"
+  ]
+ },
+ {
+  "name": "sale",
+  "workflow": "sale.yml",
+  "auto": true,
+  "inputs": [
+   "from",
+   "to",
+   "today",
+   "sjit_request",
+   "snapshot"
+  ]
+ },
+ {
+  "name": "vms",
+  "workflow": "vms.yml",
+  "auto": true,
+  "inputs": [
+   "from",
+   "to",
+   "snapshot",
+   "erp_only"
+  ]
+ },
+ {
+  "name": "ajiotat",
+  "workflow": "ajio-tat.yml",
+  "auto": false,
+  "inputs": [
+   "days",
+   "orders"
+  ]
+ },
+ {
+  "name": "ajiospf",
+  "workflow": "ajio-spf.yml",
+  "auto": false,
+  "inputs": [
+   "dry_run",
+   "master_only",
+   "disputes"
+  ]
+ },
+ {
+  "name": "myntraspf",
+  "workflow": "myntra-spf.yml",
+  "auto": false,
+  "inputs": [
+   "request",
+   "no_upload"
+  ]
+ },
+ {
+  "name": "invpush",
+  "workflow": "inv-push.yml",
+  "auto": false,
+  "inputs": [
+   "dry_run"
+  ]
+ },
+ {
+  "name": "invretry",
+  "workflow": "inv-retry.yml",
+  "auto": false,
+  "inputs": [
+   "dry_run"
+  ]
+ },
+ {
+  "name": "morning",
+  "workflow": "morning.yml",
+  "auto": true,
+  "inputs": [
+   "day"
+  ]
+ },
+ {
+  "name": "sla",
+  "workflow": "sla.yml",
+  "auto": true,
+  "inputs": []
+ },
+ {
+  "name": "labels",
+  "workflow": "labels.yml",
+  "auto": false,
+  "inputs": []
+ },
+ {
+  "name": "stock",
+  "workflow": "stock.yml",
+  "auto": true,
+  "inputs": []
+ },
+ {
+  "name": "evening",
+  "workflow": "evening.yml",
+  "auto": true,
+  "inputs": []
+ },
+ {
+  "name": "weekly",
+  "workflow": "weekly.yml",
+  "auto": true,
+  "inputs": []
+ },
+ {
+  "name": "deadstock",
+  "workflow": "deadstock.yml",
+  "auto": true,
+  "inputs": []
+ },
+ {
+  "name": "listings",
+  "workflow": "listings.yml",
+  "auto": true,
+  "inputs": []
+ },
+ {
+  "name": "mis",
+  "workflow": "mis.yml",
+  "auto": true,
+  "inputs": [
+   "day"
+  ]
+ },
+ {
+  "name": "myntratat",
+  "workflow": "myntra-tat.yml",
+  "auto": true,
+  "inputs": []
+ },
+ {
+  "name": "fktat",
+  "workflow": "flipkart-tat.yml",
+  "auto": true,
+  "inputs": [
+   "days"
+  ]
+ },
+ {
+  "name": "smscatchup",
+  "workflow": "sms-catchup.yml",
+  "auto": false,
+  "inputs": [
+   "days"
+  ]
+ },
+ {
+  "name": "returns",
+  "workflow": "returns.yml",
+  "auto": true,
+  "inputs": [
+   "month",
+   "request",
+   "fresh",
+   "drive_input",
+   "backfill_year",
+   "backfill_portals",
+   "no_upload"
+  ]
+ },
+ {
+  "name": "ajioads",
+  "workflow": "ajio-ads.yml",
+  "auto": true,
+  "inputs": [
+   "if_missing"
+  ]
+ },
+ {
+  "name": "myntraotp",
+  "workflow": "myntra-otp.yml",
+  "auto": false,
+  "inputs": [
+   "retry"
+  ]
+ },
+ {
+  "name": "myntrareports",
+  "workflow": "myntra-reports.yml",
+  "auto": false,
+  "inputs": [
+   "date"
+  ]
+ },
+ {
+  "name": "myntrazerotd",
+  "workflow": "myntra-zero-td.yml",
+  "auto": false,
+  "inputs": [
+   "runner"
+  ]
+ },
+ {
+  "name": "fkprice",
+  "workflow": "flipkart-price.yml",
+  "auto": false,
+  "inputs": [
+   "dry_run"
+  ]
+ },
+ {
+  "name": "fklisting",
+  "workflow": "flipkart-listing-file.yml",
+  "auto": false,
+  "inputs": []
+ },
+ {
+  "name": "fkcalc",
+  "workflow": "flipkart-calc.yml",
+  "auto": false,
+  "inputs": []
+ },
+ {
+  "name": "erpomsreturn",
+  "workflow": "erp-oms-return.yml",
+  "auto": false,
+  "inputs": [
+   "dry_run"
+  ]
+ },
+ {
+  "name": "ticketfollowup",
+  "workflow": "ticket-followup.yml",
+  "auto": false,
+  "inputs": [
+   "dry_run",
+   "no_upload"
+  ]
+ },
+ {
+  "name": "grouping",
+  "workflow": "myntra-grouping.yml",
+  "auto": false,
+  "inputs": [
+   "runner",
+   "no_upload",
+   "status_only",
+   "submit"
+  ]
+ },
+ {
+  "name": "myntrahistory",
+  "workflow": "myntra-history.yml",
+  "auto": false,
+  "inputs": [
+   "from",
+   "to"
+  ]
+ },
+ {
+  "name": "businessreport",
+  "workflow": "business-report.yml",
+  "auto": false,
+  "inputs": [
+   "portals",
+   "from",
+   "to",
+   "no_upload"
+  ]
+ },
+ {
+  "name": "portalreports",
+  "workflow": "portal-reports.yml",
+  "auto": false,
+  "inputs": [
+   "month",
+   "from",
+   "to",
+   "kinds",
+   "portals",
+   "fresh",
+   "no_upload"
+  ]
+ },
+ {
+  "name": "portalsale",
+  "workflow": "portal-sale.yml",
+  "auto": false,
+  "inputs": [
+   "from",
+   "to",
+   "no_upload"
+  ]
+ }
+]
