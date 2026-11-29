@@ -36,10 +36,6 @@ jobs:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       # the agent's free model (/api/ai) is reached through the worker
-      DASHBOARD_URL: ${{ secrets.DASHBOARD_URL }}
-      DASHBOARD_TOKEN: ${{ secrets.DASHBOARD_TOKEN }}
-      MYNTRA_SESSION_URL: ${{ secrets.MYNTRA_SESSION_URL }}
-      MYNTRA_SESSION_TOKEN: ${{ secrets.MYNTRA_SESSION_TOKEN }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

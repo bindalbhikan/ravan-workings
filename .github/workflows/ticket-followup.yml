@@ -34,10 +34,6 @@ jobs:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       # the Myntra sessions are read from the worker with the dashboard token
-      DASHBOARD_URL: ${{ secrets.DASHBOARD_URL }}
-      DASHBOARD_TOKEN: ${{ secrets.DASHBOARD_TOKEN }}
-      MYNTRA_SESSION_URL: ${{ secrets.MYNTRA_SESSION_URL }}
-      MYNTRA_SESSION_TOKEN: ${{ secrets.MYNTRA_SESSION_TOKEN }}
       # inputs reach the shell only as variables, never pasted into the script
       IN_DRY_RUN: ${{ inputs.dry_run }}
       IN_NO_UPLOAD: ${{ inputs.no_upload }}

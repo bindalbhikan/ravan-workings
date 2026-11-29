@@ -39,10 +39,6 @@ jobs:
       GOOGLE_OAUTH_REFRESH_TOKEN: ${{ secrets.GOOGLE_OAUTH_REFRESH_TOKEN }}
       AGENT_WORK_FOLDER_ID: ${{ vars.AGENT_WORK_FOLDER_ID }}
       # the ULTRON app's Agent mode, through the worker's /api/phone routes
-      DASHBOARD_URL: ${{ secrets.DASHBOARD_URL }}
-      DASHBOARD_TOKEN: ${{ secrets.DASHBOARD_TOKEN }}
-      MYNTRA_SESSION_URL: ${{ secrets.MYNTRA_SESSION_URL }}
-      MYNTRA_SESSION_TOKEN: ${{ secrets.MYNTRA_SESSION_TOKEN }}
       MYNTRA_ZERO_TD_VIA: ${{ inputs.runner == 'cloud' && 'phone' || vars.MYNTRA_ZERO_TD_VIA }}
     steps:
       - uses: actions/checkout@v4

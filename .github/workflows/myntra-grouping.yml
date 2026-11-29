@@ -45,10 +45,6 @@ jobs:
       OMSGURU_PASSWORD: ${{ secrets.OMSGURU_PASSWORD }}
       OMSGURU_OTP: ${{ secrets.OMSGURU_OTP }}
       # the ULTRON app's Agent mode, through the worker's /api/phone routes
-      DASHBOARD_URL: ${{ secrets.DASHBOARD_URL }}
-      DASHBOARD_TOKEN: ${{ secrets.DASHBOARD_TOKEN }}
-      MYNTRA_SESSION_URL: ${{ secrets.MYNTRA_SESSION_URL }}
-      MYNTRA_SESSION_TOKEN: ${{ secrets.MYNTRA_SESSION_TOKEN }}
       MYNTRA_GROUPING_VIA: ${{ inputs.runner == 'cloud' && 'phone' || '' }}
       IN_NO_UPLOAD: ${{ inputs.no_upload }}
       IN_STATUS: ${{ inputs.status_only }}

@@ -138,50 +138,50 @@ def parse_session(text: str) -> Session:
     return Session(cookies)
 
 
+SESSIONS_FOLDER = "_SESSIONS"     # RAVAN WORK/WORKINGS/_SESSIONS: one JSON per account (no outside worker)
+
+
+def _session_name(account: str) -> str:
+    return f"myntra_session_{account.lower()}.json"
+
+
 def from_worker(env, account: str = "MAIN") -> str:
-    """The account's session last saved on the Telegram worker (by scripts/myntra/myntra_session.py or a run).
-    RAVAN reads it from MYNTRA_SESSION_URL / MYNTRA_SESSION_TOKEN (read only), else the dashboard worker."""
-    url = env("MYNTRA_SESSION_URL") or env("DASHBOARD_URL")
-    token = env("MYNTRA_SESSION_TOKEN") or env("DASHBOARD_TOKEN")
-    if not url or not token:
-        return ""
-    from ultron.core import http
+    """The account's session as last saved in Drive AGENT_WORK/_SESSIONS (RAVAN keeps no outside worker)."""
+    from ..core.drive import agent_folder
+    import tempfile
     try:
-        r = http.post(f"{url.rstrip('/')}/api/myntra-session/read", timeout=30, params={"account": account.lower()},
-                      headers={"Authorization": f"Bearer {token}"})
-    except http.FAILED as exc:
-        log.warning("Myntra session not read from the worker: %s", exc)
+        folder = agent_folder(SESSIONS_FOLDER)
+        if folder is None:
+            log.info("No Myntra sessions folder on Drive yet")
+            return ""
+        with tempfile.TemporaryDirectory() as tmp:
+            got = folder.download(_session_name(account), Path(tmp) / _session_name(account))
+            return got.read_text(encoding="utf-8") if got else ""
+    except Exception as exc:  # noqa: BLE001 - a missing session is reported by the caller
+        log.warning("Myntra session not read from Drive: %s", type(exc).__name__)
         return ""
-    if r.status_code != 200:
-        log.info("No Myntra session on the worker (HTTP %s)", r.status_code)
-        return ""
-    return r.text
 
 
 def save_to_worker(env, cookies: list[dict], account: str = "MAIN") -> bool:
-    """Store the account's renewed cookies on the worker after a run, quietly (no Telegram message).
-    Never when the session is only borrowed read only (MYNTRA_SESSION_URL)."""
-    if env("MYNTRA_SESSION_URL"):
+    """Store the account's renewed cookies in Drive AGENT_WORK/_SESSIONS after a run, quietly."""
+    if not cookies:
         return False
-    url, token = env("DASHBOARD_URL"), env("DASHBOARD_TOKEN")
-    if not url or not token or not cookies:
-        return False
-    from ultron.core import http
+    from ..core.drive import agent_folder
+    import tempfile
     body = json.dumps({"savedAt": datetime.now().isoformat(timespec="seconds"), "source": "bot", "cookies": cookies})
     try:
-        r = http.post(f"{url.rstrip('/')}/api/myntra-session", content=body, timeout=30,
-                      params={"account": account.lower()},
-                      headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
-    except http.FAILED as exc:
-        log.warning("Renewed Myntra session not saved: %s", exc)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / _session_name(account)
+            path.write_text(body, encoding="utf-8")
+            agent_folder(SESSIONS_FOLDER, create=True).put(path, "application/json")
+        return True
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Renewed Myntra session not saved to Drive: %s", type(exc).__name__)
         return False
-    if not http.ok(r):
-        log.warning("Renewed Myntra session not saved: HTTP %s", r.status_code)
-    return http.ok(r)
 
 
 def session_text(env, default_file: Path, account: str = "MAIN") -> str:
-    """The account's session saved on the worker; for MAIN also MYNTRA_SESSION_JSON, else the
+    """The account's session saved in Drive _SESSIONS; for MAIN also MYNTRA_SESSION_JSON, else the
     content of MYNTRA_SESSION_FILE (default_file when unset)."""
     text = from_worker(env, account)
     if account != "MAIN":

@@ -26,10 +26,6 @@ jobs:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       # the Myntra sessions are read from the worker with the dashboard token
-      DASHBOARD_URL: ${{ secrets.DASHBOARD_URL }}
-      DASHBOARD_TOKEN: ${{ secrets.DASHBOARD_TOKEN }}
-      MYNTRA_SESSION_URL: ${{ secrets.MYNTRA_SESSION_URL }}
-      MYNTRA_SESSION_TOKEN: ${{ secrets.MYNTRA_SESSION_TOKEN }}
       MYNTRA_REPORT_ACCOUNTS: ${{ vars.MYNTRA_REPORT_ACCOUNTS }}
       # Drive AGENT WORK folder; new files through the owner's OAuth token
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
