@@ -9,7 +9,7 @@ owner_note = "The owner writes to you on Telegram, often in Hinglish."
 language = "plain English"
 
 [github]
-repo = "bindalbhikan/Ultron"
+repo = "bindalbhikan/ravan-workings"
 docs = "docs/bots"
 
 [worker]

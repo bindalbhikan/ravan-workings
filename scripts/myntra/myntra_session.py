@@ -34,7 +34,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from ultron.workings.portals.myntra import SELLERS as ACCOUNTS, MyntraPortal, SessionExpired, parse_session  # noqa: E402
 
-REPO = "bindalbhikan/Ultron"
+REPO = "bindalbhikan/ravan-workings"
 DROP = ROOT / "scripts" / "myntra"  # main.txt, dbcc.txt, fmcc.txt, exim.txt: request headers copied from DevTools
 
 

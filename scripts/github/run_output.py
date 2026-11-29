@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
-REPO = "bindalbhikan/Ultron"
+REPO = "bindalbhikan/ravan-workings"
 sys.path.insert(0, str(ROOT / "src"))
 from ultron.workings.core.secure import decrypt  # noqa: E402
 
